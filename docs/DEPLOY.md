@@ -70,6 +70,9 @@ until `/api/health` answers. Re-run the same command any time to redeploy.
 
 ### Oracle Cloud Always Free — the click path
 
+> Full walkthrough with the console screenshots-worth of detail, the cloud-init
+> bootstrap and the two-firewall trap: **[DEPLOY-ORACLE.md](DEPLOY-ORACLE.md)**.
+
 1. Sign up at `cloud.oracle.com` → **Always Free** resources only.
 2. **Compute → Instances → Create**: shape **VM.Standard.A1.Flex** (ARM), 1–4 OCPU,
    6–24 GB RAM, image **Canonical Ubuntu 24.04**, 50 GB boot volume.
@@ -80,6 +83,10 @@ until `/api/health` answers. Re-run the same command any time to redeploy.
 
 > ARM note: the app is pure JavaScript with no native modules, so the ARM shape needs no
 > extra work.
+>
+> Two firewalls, not one: the VCN security list **and** the `REJECT` rules Oracle's Ubuntu
+> images ship in `/etc/iptables/rules.v4`. The bootstrap script now inserts the ACCEPT rules
+> for 22/80/443 ahead of that REJECT, so only the security list needs clicking.
 
 ### GCP e2-micro
 

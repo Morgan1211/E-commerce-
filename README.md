@@ -190,7 +190,10 @@ and a go-live checklist: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
 Free-forever option (Oracle Cloud Always Free or GCP e2-micro — both give a real disk):
 the guide includes a one-command bootstrap that installs Node, Caddy, HTTPS, systemd and
-swap on a fresh Ubuntu box.
+swap on a fresh Ubuntu box. Oracle users get a start-to-finish signup walkthrough in
+**[docs/DEPLOY-ORACLE.md](docs/DEPLOY-ORACLE.md)**, plus
+[`deploy/oracle-cloud-init.yaml`](deploy/oracle-cloud-init.yaml) to paste into the
+instance's cloud-init field so the app installs itself on first boot.
 
 ```bash
 # on the server, as root

@@ -15,7 +15,9 @@
 #   3. creates a system user, clones the repo, builds it
 #   4. writes /srv/morgan/.env.production from a template (chmod 600)
 #   5. installs a hardened systemd unit and a Caddy vhost with automatic HTTPS
-#   6. opens 22/80/443 and waits for /api/health to answer
+#   6. opens 22/80/443 — including the base-chain iptables rules Oracle Cloud
+#      images ship with, which silently swallow traffic UFW thinks is allowed
+#   7. waits for /api/health to answer
 # ─────────────────────────────────────────────────────────────────────────────
 set -Eeuo pipefail
 
@@ -195,6 +197,38 @@ if command -v ufw >/dev/null 2>&1; then
   ufw --force enable >/dev/null 2>&1 || true
 fi
 
+# ── 9b. Cloud images with their own packet filter (Oracle Cloud) ───────────
+# Oracle's Ubuntu images ship /etc/iptables/rules.v4 with a catch-all REJECT at
+# the end of INPUT, reloaded at boot by netfilter-persistent. UFW's chains are
+# never consulted because that REJECT sits in the base chain, so 80/443 look
+# "open" in the console yet time out. Insert explicit ACCEPTs ahead of it.
+if command -v iptables >/dev/null 2>&1; then
+  if iptables -S INPUT 2>/dev/null | grep -qE -- '-j (REJECT|DROP)'; then
+    log "Base-chain firewall found (Oracle-style iptables) — allowing 22/80/443"
+    for RULE_PORT in 22 80 443; do
+      iptables -C INPUT -p tcp --dport "${RULE_PORT}" -j ACCEPT 2>/dev/null \
+        || iptables -I INPUT 1 -p tcp --dport "${RULE_PORT}" -j ACCEPT 2>/dev/null || true
+    done
+    if command -v netfilter-persistent >/dev/null 2>&1; then
+      netfilter-persistent save >/dev/null 2>&1 || true
+    elif [[ -f /etc/iptables/rules.v4 ]]; then
+      iptables-save > /etc/iptables/rules.v4 || true
+    fi
+    # Belt and braces: patch the on-disk ruleset so a reboot keeps the holes.
+    if [[ -f /etc/iptables/rules.v4 ]] \
+       && ! grep -q -- '-A INPUT -p tcp --dport 80 -j ACCEPT' /etc/iptables/rules.v4; then
+      sed -i '/^-A INPUT -j REJECT/i -A INPUT -p tcp --dport 22 -j ACCEPT\n-A INPUT -p tcp --dport 80 -j ACCEPT\n-A INPUT -p tcp --dport 443 -j ACCEPT' \
+        /etc/iptables/rules.v4 || true
+    fi
+  fi
+  # RHEL/Oracle Linux images use firewalld instead of ufw
+  if systemctl is-active --quiet firewalld 2>/dev/null; then
+    log "firewalld is active — opening ssh/http/https"
+    for SVC in ssh http https; do firewall-cmd --permanent --add-service="${SVC}" >/dev/null 2>&1 || true; done
+    firewall-cmd --reload >/dev/null 2>&1 || true
+  fi
+fi
+
 # ── 10. Health check ──────────────────────────────────────────────────────
 log "Waiting for the app to answer /api/health"
 for _ in $(seq 1 30); do
@@ -216,6 +250,10 @@ cat <<DONE
    Env file     ${ENV_FILE}   (chmod 600 — add your Hubtel/Ako keys here)
    Database     ${APP_DIR}/data/morgan-deals.db
    Service      systemctl status morgan-deals   ·   journalctl -u morgan-deals -f
+
+ Still unreachable from outside? On Oracle Cloud the VCN security list must
+ also allow TCP 80 and 443 (Networking → VCN → Security Lists → Add Ingress).
+ See docs/DEPLOY-ORACLE.md for the click-by-click.
 
  Next steps
    1. Edit ${ENV_FILE} and paste your Hubtel + Ako credentials.
