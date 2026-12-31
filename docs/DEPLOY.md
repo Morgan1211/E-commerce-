@@ -62,6 +62,10 @@ So, ranked by how much can go wrong:
 
 All three run the same app; only the first skips the OS entirely.
 
+**No card, no account?** See [`DEPLOY-NOCARD.md`](DEPLOY-NOCARD.md) — Tailscale Funnel
+publishes the app from a machine you already own at a stable HTTPS URL, Cloudflare quick
+tunnels give a throwaway one, and SnapDeploy hosts the Dockerfile with no card at all.
+
 ### One command
 
 On a fresh Ubuntu 22.04/24.04 VM, as root:
