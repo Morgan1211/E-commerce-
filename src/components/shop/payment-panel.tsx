@@ -154,8 +154,9 @@ export function PaymentPanel({
             <FlaskConical className="h-3.5 w-3.5" /> Sandbox simulator
           </p>
           <p className="mt-1 text-[11.5px] leading-5 text-amber-800">
-            Hubtel credentials are not configured yet, so this checkout is simulated. Approve or decline below to
-            exercise the full order → payment → dispatch pipeline. Add your keys in Admin → Integrations to go live.
+            {payment?.message?.includes("Falling back")
+              ? payment.message
+              : "Hubtel credentials are not configured yet, so this checkout is simulated. Approve or decline below to exercise the full order → payment → dispatch pipeline. Add your keys in Admin → Integrations to go live."}
           </p>
         </div>
       )}
@@ -225,6 +226,12 @@ export function PaymentPanel({
               <Link href={`/checkout`} className="btn btn-primary btn-lg w-full">
                 <RefreshCw className="h-4 w-4" /> Retry checkout
               </Link>
+            )}
+            {mode === "live" && !payment?.checkout_url && (
+              <p className="text-center text-[11px] text-ink-400">
+                No hosted checkout link was returned by Hubtel. If this keeps happening, check the credentials in
+                Admin → Integrations.
+              </p>
             )}
           </div>
         )}

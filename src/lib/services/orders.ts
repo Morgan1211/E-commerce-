@@ -1,9 +1,10 @@
 import { execute, query, queryOne, transaction } from "@/lib/db";
-import { getStoreConfig } from "@/lib/settings";
+import { getHubtelConfig, getStoreConfig } from "@/lib/settings";
 import { randomId, orderReference } from "@/lib/utils";
 import type { Order, OrderEvent, OrderItem, OrderStatus, Payment, ShippingAddress, Delivery } from "@/lib/types";
 import { priceCart, type DeliveryMethod } from "./pricing";
 import { createPaymentProvider } from "@/lib/payments";
+import { disburseViaHubtel } from "@/lib/payments/hubtel";
 import { paymentChannelMeta } from "@/lib/utils";
 import { dispatchToAko } from "@/lib/delivery/ako";
 
@@ -168,6 +169,12 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
         callbackUrl: `${siteUrl}/api/payments/hubtel/callback`,
         returnUrl: `${siteUrl}/orders/${reference}`,
       });
+      const raw = {
+        mode: result.simulated ? "sandbox-simulation" : result.mode,
+        simulated: Boolean(result.simulated),
+        environment: getHubtelConfig().environment,
+        ...(result.raw as Record<string, unknown> | undefined),
+      };
       execute(
         `UPDATE payments SET provider_reference = ?, checkout_url = ?, status = ?, message = ?, raw_response = ?
          WHERE id = ?`,
@@ -176,7 +183,7 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
           result.checkoutUrl,
           result.ok ? "PENDING" : "FAILED",
           result.message,
-          JSON.stringify(result.raw ?? {}),
+          JSON.stringify(raw),
           paymentId,
         ],
       );
@@ -316,16 +323,41 @@ export function cancelOrder(orderId: number, reason: string, actor = "admin") {
   return { ok: true, message: "Order cancelled" };
 }
 
-export function refundOrder(orderId: number, reason: string, actor = "admin") {
+export async function refundOrder(orderId: number, reason: string, actor = "admin") {
   const order = queryOne<Order>("SELECT * FROM orders WHERE id = ?", [orderId]);
   if (!order) return { ok: false, message: "Order not found" };
+
+  // Money leaves the merchant account on Hubtel — try that first so the ledger and
+  // the gateway never disagree. Simulation, cash orders and unprovisioned accounts
+  // skip the call.
+  let providerNote = "";
+  const isCash = order.payment_channel === "cash-on-delivery";
+  if (!isCash) {
+    const result = await disburseViaHubtel({
+      amount: order.total,
+      phone: order.customer_phone,
+      reference: `MD-RFND-${order.reference}`,
+      description: `Refund for ${order.reference}`,
+    });
+    providerNote = result.simulated
+      ? " · sandbox simulator"
+      : result.ok
+        ? ` · Hubtel ref ${result.providerReference ?? "sent"}`
+        : ` · Hubtel: ${result.message}`;
+    if (!result.ok) {
+      logEvent(orderId, "REFUND_FAILED", result.message, actor);
+      return { ok: false, message: `Hubtel rejected the refund: ${result.message}` };
+    }
+  }
+
+  const detail = `${reason}${providerNote}`;
   execute("UPDATE orders SET status = 'REFUNDED', payment_status = 'REFUNDED', updated_at = datetime('now') WHERE id = ?", [
     orderId,
   ]);
-  execute("UPDATE payments SET status = 'REFUNDED', message = ? WHERE order_id = ?", [reason, orderId]);
-  logEvent(orderId, "REFUNDED", reason, actor);
+  execute("UPDATE payments SET status = 'REFUNDED', message = ? WHERE order_id = ?", [detail, orderId]);
+  logEvent(orderId, "REFUNDED", detail, actor);
   notify(order.user_id, `Refund issued for ${order.reference}`, reason, `/orders/${order.reference}`);
-  return { ok: true, message: "Refund recorded" };
+  return { ok: true, message: `Refund issued${providerNote}` };
 }
 
 /**
@@ -385,7 +417,9 @@ export async function dispatchOrder(orderId: number, actor = "admin") {
   logEvent(
     orderId,
     "AWAITING_PICKUP",
-    `Dispatched to Ako — rider ${result.riderName ?? "assigning"}${result.vehicle ? ` (${result.vehicle})` : ""}`,
+    `Dispatched to Ako${result.mode === "sandbox-simulation" ? " (simulated)" : ""} — rider ${
+      result.riderName ?? "assigning"
+    }${result.vehicle ? ` (${result.vehicle})` : ""}`,
     actor,
   );
   execute("INSERT INTO delivery_events (delivery_id, status, note) VALUES (?, 'ASSIGNED', ?)", [

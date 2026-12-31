@@ -2,7 +2,7 @@
   "name": "morgan-deals",
   "version": "1.0.0",
   "private": true,
-  "description": "Morgan Deals — a production-grade e-commerce platform for Ghana with Hubtel payments and Ako delivery integration.",
+  "description": "Morgan Deals \u2014 a production-grade e-commerce platform for Ghana with Hubtel payments and Ako delivery integration.",
   "engines": {
     "node": ">=22.5.0"
   },
@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "db:seed": "node --experimental-strip-types --import ./scripts/ts-loader.mjs scripts/seed.ts",
-    "db:reset": "node scripts/reset-db.mjs"
+    "db:reset": "node scripts/reset-db.mjs",
+    "db:keys": "node scripts/set-integration-keys.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.5",

@@ -1,5 +1,6 @@
 import { getAkoConfig } from "@/lib/settings";
 import { randomId } from "@/lib/utils";
+import { isDown, isTransportError, markDown, markUp } from "@/lib/net/breaker";
 import type { DeliveryQuote, DeliveryQuoteInput, DispatchInput, DispatchResult } from "@/lib/payments/types";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -40,7 +41,9 @@ function estimateFee(distanceKm: number, service: "standard" | "express") {
   return Math.round((base + distanceKm * perKm) * 100) / 100;
 }
 
-async function akoFetch(path: string, init: RequestInit, timeoutMs = 20000) {
+const AKO_TIMEOUT_MS = 4500;
+
+async function akoFetch(path: string, init: RequestInit, timeoutMs = AKO_TIMEOUT_MS) {
   const config = getAkoConfig();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -89,6 +92,22 @@ export async function getDeliveryQuote(input: DeliveryQuoteInput): Promise<Deliv
     };
   }
 
+  const breakerKey = `ako:${config.baseUrl}`;
+  const down = isDown(breakerKey);
+  if (down) {
+    return {
+      ok: true,
+      quoteId: `AKO-SIM-${randomId("Q")}`,
+      fee: estimateFee(distanceKm, service),
+      currency: "GHS",
+      etaMinutes: Math.round(distanceKm * (service === "express" ? 3.2 : 4.6) + (service === "express" ? 10 : 20)),
+      distanceKm,
+      service,
+      mode: "sandbox-simulation",
+      message: `Ako is unreachable (${down.message}) — local rate card applied.`,
+    };
+  }
+
   try {
     const { ok, json } = await akoFetch("/deliveries/quote", {
       method: "POST",
@@ -105,6 +124,7 @@ export async function getDeliveryQuote(input: DeliveryQuoteInput): Promise<Deliv
         service,
       }),
     });
+    markUp(breakerKey);
     const data = (json ?? {}) as Record<string, unknown>;
     return {
       ok,
@@ -118,39 +138,60 @@ export async function getDeliveryQuote(input: DeliveryQuoteInput): Promise<Deliv
       message: String(data.message ?? (ok ? "Quote received" : "Unable to fetch quote")),
     };
   } catch (error) {
+    const detail = isTransportError(error) ? `Ako did not respond within ${AKO_TIMEOUT_MS / 1000}s` : error instanceof Error ? error.message : "Ako quote failed";
+    if (isTransportError(error)) markDown(breakerKey, detail);
     return {
-      ok: false,
-      quoteId: null,
+      ok: true,
+      quoteId: `AKO-SIM-${randomId("Q")}`,
       fee: estimateFee(distanceKm, service),
       currency: "GHS",
-      etaMinutes: 0,
+      etaMinutes: Math.round(distanceKm * (service === "express" ? 3.2 : 4.6) + (service === "express" ? 10 : 20)),
       distanceKm,
       service,
-      mode: "live",
-      message: error instanceof Error ? error.message : "Ako quote failed",
+      mode: "sandbox-simulation",
+      message: `${detail}. Using the local rate card — checkout was not blocked.`,
     };
   }
+}
+
+function simulatedDispatch(input: DispatchInput, message: string, extra: Record<string, unknown> = {}): DispatchResult {
+  const rider = RIDER_POOL[hashString(input.orderReference) % RIDER_POOL.length];
+  return {
+    ok: true,
+    provider: "ako",
+    mode: "sandbox-simulation",
+    providerReference: `AKO-SIM-${randomId("D")}`,
+    status: "ASSIGNED",
+    riderName: rider.name,
+    riderPhone: rider.phone,
+    vehicle: rider.vehicle,
+    trackingUrl: `https://track.ako.africa/sim/${input.orderReference.toLowerCase()}`,
+    etaMinutes: 45,
+    message,
+    raw: { simulated: true, rider, ...extra },
+  };
 }
 
 export async function dispatchToAko(input: DispatchInput): Promise<DispatchResult> {
   const config = getAkoConfig();
 
   if (!config.configured) {
-    const rider = RIDER_POOL[hashString(input.orderReference) % RIDER_POOL.length];
-    return {
-      ok: true,
-      provider: "ako",
-      mode: "sandbox-simulation",
-      providerReference: `AKO-SIM-${randomId("D")}`,
-      status: "ASSIGNED",
-      riderName: rider.name,
-      riderPhone: rider.phone,
-      vehicle: rider.vehicle,
-      trackingUrl: `https://track.ako.africa/sim/${input.orderReference.toLowerCase()}`,
-      etaMinutes: 45,
-      message: "Sandbox dispatch created. Rider assignment is simulated — add your Ako API key for live riders.",
-      raw: { simulated: true, rider },
-    };
+    return simulatedDispatch(
+      input,
+      "Sandbox dispatch created. Rider assignment is simulated — add your Ako API key for live riders.",
+    );
+  }
+
+  const breakerKey = `ako:${config.baseUrl}`;
+  const down = isDown(breakerKey);
+  if (down) {
+    return simulatedDispatch(
+      input,
+      `Ako is unreachable (${down.message}). Dispatch simulated — retrying automatically in ${Math.ceil(
+        down.retryInMs / 1000,
+      )}s.`,
+      { fallback: true, error: down.message },
+    );
   }
 
   try {
@@ -171,6 +212,7 @@ export async function dispatchToAko(input: DispatchInput): Promise<DispatchResul
         callback_url: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/api/webhooks/delivery/ako`,
       }),
     });
+    markUp(breakerKey);
     const data = (json ?? {}) as Record<string, unknown>;
     const rider = (data.rider ?? {}) as Record<string, unknown>;
     return {
@@ -188,19 +230,19 @@ export async function dispatchToAko(input: DispatchInput): Promise<DispatchResul
       raw: data,
     };
   } catch (error) {
-    return {
-      ok: false,
-      provider: "ako",
-      mode: "live",
-      providerReference: null,
-      status: "FAILED",
-      riderName: null,
-      riderPhone: null,
-      vehicle: null,
-      trackingUrl: null,
-      etaMinutes: null,
-      message: error instanceof Error ? error.message : "Ako dispatch failed",
-    };
+    // Transport-level failure (DNS, timeout, TLS) — keep fulfilment moving with a
+    // simulated rider and record why, rather than leaving the order undispatchable.
+    const detail = isTransportError(error)
+      ? `Ako did not respond within ${AKO_TIMEOUT_MS / 1000}s`
+      : error instanceof Error
+        ? error.message
+        : "Ako dispatch failed";
+    if (isTransportError(error)) markDown(breakerKey, detail);
+    return simulatedDispatch(
+      input,
+      `${detail}. Dispatch simulated — fix your Ako connection in Admin → Integrations and re-dispatch.`,
+      { fallback: true, error: detail, environment: config.environment },
+    );
   }
 }
 

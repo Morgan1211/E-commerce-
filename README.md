@@ -26,6 +26,7 @@ npm run typecheck    # tsc --noEmit — clean
 npm run build        # production build
 npm run db:seed      # force demo data (idempotent)
 npm run db:reset     # delete the database; it re-seeds on next boot
+npm run db:keys      # copy HUBTEL_*/AKO_* env vars into the settings table
 ```
 
 ### Demo accounts
@@ -151,14 +152,27 @@ Everything works with no configuration. Optional variables (see `.env.example`):
 ```bash
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 APP_SECRET=                      # JWT signing secret — set in production
-HUBTEL_CLIENT_ID=                # leave blank to stay in sandbox simulation
-HUBTEL_CLIENT_SECRET=
-HUBTEL_MERCHANT_ACCOUNT=
+
+# Hubtel (collections + payouts)
+HUBTEL_CLIENT_ID=                # API ID from the developer portal
+HUBTEL_CLIENT_SECRET=            # sk_test_… for sandbox
+HUBTEL_MERCHANT_ACCOUNT=         # collection account
+HUBTEL_DISBURSEMENT_ACCOUNT=     # refunds / payouts
 HUBTEL_BASE_URL=https://rmp.sandbox.hubtel.com
-AKO_API_KEY=
+HUBTEL_CHECKOUT_BASE_URL=https://payproxyapi.hubtel.com
+HUBTEL_STATUS_BASE_URL=https://api-txnstatus.hubtel.com
+HUBTEL_FORCE_SIMULATOR=false
+
+# Ako (rider dispatch)
+AKO_API_KEY=                     # ak_test_… keys run as sandbox
 AKO_API_SECRET=
 AKO_WEBHOOK_SECRET=
 ```
+
+Environment variables override anything saved in Admin → Integrations, and the admin screen
+tells you when that is the case. Both providers fail **open**: if the API host is unreachable
+(paywalled network, offline demo, CI), the app falls back to its simulator, records why on the
+payment/delivery row, and a 60-second circuit breaker keeps checkout fast.
 
 Never commit `.env.local`. Rotate `APP_SECRET` before going live — changing it
 invalidates all existing sessions.

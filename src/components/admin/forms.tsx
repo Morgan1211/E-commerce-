@@ -144,8 +144,29 @@ export function IntegrationForm({
   hubtel,
   ako,
 }: {
-  hubtel: { clientId: string; clientSecret: string; merchantAccount: string; callbackUrl: string; baseUrl: string; mode: string };
-  ako: { apiKey: string; apiSecret: string; baseUrl: string; webhookSecret: string; mode: string };
+  hubtel: {
+    clientId: string;
+    merchantAccount: string;
+    disbursementAccount: string;
+    callbackUrl: string;
+    baseUrl: string;
+    checkoutBaseUrl: string;
+    statusBaseUrl: string;
+    mode: string;
+    environment: string | null;
+    hasSecret: boolean;
+    forceSimulator: boolean;
+    fromEnv: boolean;
+  };
+  ako: {
+    /** Masked preview only — the raw key never leaves the server. */
+    keyHint: string;
+    baseUrl: string;
+    mode: string;
+    environment: string | null;
+    hasSecret: boolean;
+    fromEnv: boolean;
+  };
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(saveIntegrationsAction, {});
 
@@ -158,42 +179,89 @@ export function IntegrationForm({
               <h2 className="font-display text-[13.5px] font-bold text-ink-900">Hubtel payments</h2>
               <p className="text-[11px] text-ink-400">Mobile money + card collections</p>
             </div>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase ${
-                hubtel.mode === "live" ? "bg-mint-50 text-mint-700" : "bg-amber-50 text-amber-700"
-              }`}
-            >
-              {hubtel.mode === "live" ? "Live" : "Sandbox"}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {hubtel.environment && (
+                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[9.5px] font-bold uppercase text-sky-700">
+                  {hubtel.environment} keys
+                </span>
+              )}
+              <span
+                className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase ${
+                  hubtel.mode === "live" ? "bg-mint-50 text-mint-700" : "bg-amber-50 text-amber-700"
+                }`}
+              >
+                {hubtel.mode === "live" ? "Live" : "Simulator"}
+              </span>
+            </div>
           </div>
 
           <div className="mt-4 space-y-3">
-            <div>
-              <label className="label" htmlFor="hubtelBaseUrl">API base URL</label>
-              <input id="hubtelBaseUrl" name="hubtelBaseUrl" defaultValue={hubtel.baseUrl} className="input font-mono text-[12px]" />
-              <p className="mt-1 text-[10.5px] text-ink-400">
-                Sandbox: https://rmp.sandbox.hubtel.com · Production: https://rmp.hubtel.com
+            {hubtel.fromEnv && (
+              <p className="rounded-lg bg-sky-50 px-3 py-2 text-[10.5px] leading-4 text-sky-800">
+                Loaded from <code>HUBTEL_*</code> environment variables, which override these fields. Remove them from
+                the environment to manage the keys here.
               </p>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="hubtelClientId">API ID / Client ID</label>
+                <input id="hubtelClientId" name="hubtelClientId" defaultValue={hubtel.clientId} className="input font-mono text-[12px]" placeholder="e.g. your API ID" />
+              </div>
+              <div>
+                <label className="label" htmlFor="hubtelClientSecret">Secret key</label>
+                <input
+                  id="hubtelClientSecret"
+                  name="hubtelClientSecret"
+                  type="password"
+                  autoComplete="new-password"
+                  className="input font-mono text-[12px]"
+                  placeholder={hubtel.hasSecret ? "•••••••• saved — leave blank to keep" : "sk_test_…"}
+                />
+              </div>
+              <div>
+                <label className="label" htmlFor="hubtelMerchantAccount">Collection account</label>
+                <input id="hubtelMerchantAccount" name="hubtelMerchantAccount" defaultValue={hubtel.merchantAccount} className="input font-mono text-[12px]" placeholder="e.g. 2017294" />
+              </div>
+              <div>
+                <label className="label" htmlFor="hubtelDisbursementAccount">Disbursement account</label>
+                <input id="hubtelDisbursementAccount" name="hubtelDisbursementAccount" defaultValue={hubtel.disbursementAccount} className="input font-mono text-[12px]" placeholder="e.g. 2017295" />
+                <p className="mt-1 text-[10px] text-ink-400">Used for refunds and payouts.</p>
+              </div>
             </div>
-            <div>
-              <label className="label" htmlFor="hubtelClientId">Client ID</label>
-              <input id="hubtelClientId" name="hubtelClientId" defaultValue={hubtel.clientId} className="input font-mono text-[12px]" placeholder="Your Hubtel API client id" />
-            </div>
-            <div>
-              <label className="label" htmlFor="hubtelClientSecret">Client secret</label>
-              <input id="hubtelClientSecret" name="hubtelClientSecret" type="password" defaultValue={hubtel.clientSecret} className="input font-mono text-[12px]" placeholder="••••••••" />
-            </div>
-            <div>
-              <label className="label" htmlFor="hubtelMerchantAccount">Merchant account number</label>
-              <input id="hubtelMerchantAccount" name="hubtelMerchantAccount" defaultValue={hubtel.merchantAccount} className="input font-mono text-[12px]" placeholder="e.g. 2049651" />
-            </div>
-            <div>
-              <label className="label" htmlFor="hubtelCallbackUrl">Callback URL</label>
-              <input id="hubtelCallbackUrl" name="hubtelCallbackUrl" defaultValue={hubtel.callbackUrl} className="input font-mono text-[11px]" />
-              <p className="mt-1 text-[10.5px] text-ink-400">
-                Paste this into your Hubtel dashboard as the primary callback URL.
-              </p>
-            </div>
+
+            <details className="rounded-xl border border-ink-100 bg-ink-50/50 px-3 py-2">
+              <summary className="cursor-pointer text-[11px] font-bold uppercase tracking-wide text-ink-500">
+                API hosts &amp; callback
+              </summary>
+              <div className="mt-2 space-y-2">
+                <div>
+                  <label className="label" htmlFor="hubtelBaseUrl">Receive money / disburse host</label>
+                  <input id="hubtelBaseUrl" name="hubtelBaseUrl" defaultValue={hubtel.baseUrl} className="input font-mono text-[11px]" />
+                  <p className="mt-1 text-[10px] text-ink-400">Sandbox: https://rmp.sandbox.hubtel.com · Live: https://rmp.hubtel.com</p>
+                </div>
+                <div>
+                  <label className="label" htmlFor="hubtelCheckoutBaseUrl">Hosted checkout host</label>
+                  <input id="hubtelCheckoutBaseUrl" name="hubtelCheckoutBaseUrl" defaultValue={hubtel.checkoutBaseUrl} className="input font-mono text-[11px]" />
+                </div>
+                <div>
+                  <label className="label" htmlFor="hubtelStatusBaseUrl">Transaction status host</label>
+                  <input id="hubtelStatusBaseUrl" name="hubtelStatusBaseUrl" defaultValue={hubtel.statusBaseUrl} className="input font-mono text-[11px]" />
+                </div>
+                <div>
+                  <label className="label" htmlFor="hubtelCallbackUrl">Callback URL</label>
+                  <input id="hubtelCallbackUrl" name="hubtelCallbackUrl" defaultValue={hubtel.callbackUrl} className="input font-mono text-[10.5px]" />
+                  <p className="mt-1 text-[10px] text-ink-400">Paste this into your Hubtel app settings.</p>
+                </div>
+              </div>
+            </details>
+
+            <label className="flex items-start gap-2 rounded-xl bg-amber-50/70 px-3 py-2.5 text-[11px] text-amber-900">
+              <input type="checkbox" name="forceSimulator" defaultChecked={hubtel.forceSimulator} className="mt-0.5 h-3.5 w-3.5 rounded" />
+              <span>
+                <b>Force the in-app simulator</b> — keep credentials saved but skip all Hubtel calls. Useful when the
+                API is unreachable from your network.
+              </span>
+            </label>
           </div>
         </section>
 
@@ -203,33 +271,69 @@ export function IntegrationForm({
               <h2 className="font-display text-[13.5px] font-bold text-ink-900">Ako delivery</h2>
               <p className="text-[11px] text-ink-400">Rider dispatch &amp; tracking</p>
             </div>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase ${
-                ako.mode === "live" ? "bg-mint-50 text-mint-700" : "bg-amber-50 text-amber-700"
-              }`}
-            >
-              {ako.mode === "live" ? "Live" : "Sandbox"}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {ako.environment && (
+                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[9.5px] font-bold uppercase text-sky-700">
+                  {ako.environment} key
+                </span>
+              )}
+              <span
+                className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase ${
+                  ako.mode === "live" ? "bg-mint-50 text-mint-700" : "bg-amber-50 text-amber-700"
+                }`}
+              >
+                {ako.mode === "live" ? "Live" : "Simulator"}
+              </span>
+            </div>
           </div>
 
           <div className="mt-4 space-y-3">
+            {ako.fromEnv && (
+              <p className="rounded-lg bg-sky-50 px-3 py-2 text-[10.5px] leading-4 text-sky-800">
+                Loaded from <code>AKO_*</code> environment variables, which override these fields.
+              </p>
+            )}
+            <div>
+              <label className="label" htmlFor="akoApiKey">API key</label>
+              <input
+                id="akoApiKey"
+                name="akoApiKey"
+                type="password"
+                autoComplete="new-password"
+                className="input font-mono text-[12px]"
+                placeholder={ako.hasSecret ? "•••••••• saved — leave blank to keep" : "ak_live_… / ak_test_…"}
+              />
+              <p className="mt-1 text-[10px] text-ink-400">
+                {ako.keyHint ? `Saved key: ${ako.keyHint}` : "No key saved yet."}
+              </p>
+            </div>
+            <div>
+              <label className="label" htmlFor="akoApiSecret">API secret</label>
+              <input
+                id="akoApiSecret"
+                name="akoApiSecret"
+                type="password"
+                autoComplete="new-password"
+                className="input font-mono text-[12px]"
+                placeholder={ako.hasSecret ? "•••••••• saved — leave blank to keep" : "Optional, if Ako issued one"}
+              />
+            </div>
             <div>
               <label className="label" htmlFor="akoBaseUrl">API base URL</label>
               <input id="akoBaseUrl" name="akoBaseUrl" defaultValue={ako.baseUrl} className="input font-mono text-[12px]" />
             </div>
             <div>
-              <label className="label" htmlFor="akoApiKey">API key</label>
-              <input id="akoApiKey" name="akoApiKey" type="password" defaultValue={ako.apiKey} className="input font-mono text-[12px]" placeholder="ako_live_…" />
-            </div>
-            <div>
-              <label className="label" htmlFor="akoApiSecret">API secret</label>
-              <input id="akoApiSecret" name="akoApiSecret" type="password" defaultValue={ako.apiSecret} className="input font-mono text-[12px]" placeholder="••••••••" />
-            </div>
-            <div>
               <label className="label" htmlFor="akoWebhookSecret">Webhook signing secret</label>
-              <input id="akoWebhookSecret" name="akoWebhookSecret" type="password" defaultValue={ako.webhookSecret} className="input font-mono text-[12px]" placeholder="whsec_…" />
+              <input
+                id="akoWebhookSecret"
+                name="akoWebhookSecret"
+                type="password"
+                autoComplete="new-password"
+                className="input font-mono text-[12px]"
+                placeholder={ako.hasSecret ? "•••••••• saved — leave blank to keep" : "whsec_…"}
+              />
               <p className="mt-1 text-[10.5px] text-ink-400">
-                Webhook URL: <code>/api/webhooks/delivery/ako</code> — signed with HMAC-SHA256 (x-ako-signature).
+                Webhook URL: <code>/api/webhooks/delivery/ako</code> — HMAC-SHA256 in <code>x-ako-signature</code>.
               </p>
             </div>
           </div>
@@ -242,8 +346,16 @@ export function IntegrationForm({
             {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save credentials
           </button>
           <span className="text-[10.5px] text-ink-400">
-            Credentials are stored server-side. Saving switches each provider between sandbox and live mode.
+            Secrets are write-only — leave a secret field blank to keep the stored value.
           </span>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-4">
+          <label className="flex items-center gap-1.5 text-[10.5px] text-ink-500">
+            <input type="checkbox" name="clearHubtel" className="h-3 w-3 rounded" /> Clear Hubtel keys
+          </label>
+          <label className="flex items-center gap-1.5 text-[10.5px] text-ink-500">
+            <input type="checkbox" name="clearAko" className="h-3 w-3 rounded" /> Clear Ako keys
+          </label>
         </div>
         <div className="mt-3">
           <Feedback state={state} />

@@ -12,12 +12,15 @@ export function AdminTopbar({
   pendingOrders,
   hubtelMode,
   akoMode,
+  keyEnvironment,
 }: {
   userName: string;
   role: string;
   pendingOrders: number;
   hubtelMode: string;
   akoMode: string;
+  /** "test" when either provider is running on sandbox keys. */
+  keyEnvironment: "test" | "live" | null;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -39,6 +42,7 @@ export function AdminTopbar({
   }
 
   const sandbox = hubtelMode !== "live" || akoMode !== "live";
+  const usingTestKeys = !sandbox && keyEnvironment === "test";
 
   return (
     <div className="sticky top-0 z-20 border-b border-ink-100 bg-white/90 backdrop-blur-xl">
@@ -60,6 +64,15 @@ export function AdminTopbar({
               className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-amber-700 ring-1 ring-inset ring-amber-200 sm:flex"
             >
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" /> Sandbox mode
+            </Link>
+          )}
+
+          {usingTestKeys && (
+            <Link
+              href="/admin/integrations"
+              className="hidden items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-sky-700 ring-1 ring-inset ring-sky-200 sm:flex"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-sky-500" /> Test keys
             </Link>
           )}
 

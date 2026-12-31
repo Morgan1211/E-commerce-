@@ -21,6 +21,21 @@ export default async function PayPage({ params }: { params: Promise<{ reference:
   const payment = getOrderPayment(order.id);
   const config = getHubtelConfig();
 
+  // A live merchant can still have individual payments served by the simulator
+  // (no credentials yet, forced simulation, or Hubtel unreachable). The record on
+  // the payment row is authoritative for which checkout UI to show.
+  const paymentRaw = (() => {
+    try {
+      return JSON.parse(payment?.raw_response ?? "{}") as Record<string, unknown>;
+    } catch {
+      return {} as Record<string, unknown>;
+    }
+  })();
+  const panelMode: "live" | "sandbox-simulation" =
+    config.mode === "live" && !paymentRaw.simulated && (payment?.checkout_url || paymentRaw.mode !== "sandbox-simulation")
+      ? "live"
+      : "sandbox-simulation";
+
   return (
     <div className="bg-ink-50/40">
       <div className="container-page py-5">
@@ -99,7 +114,7 @@ export default async function PayPage({ params }: { params: Promise<{ reference:
               amount={order.total}
               channel={order.payment_channel}
               payment={payment}
-              mode={config.mode}
+              mode={panelMode}
               orderStatus={order.payment_status}
             />
           </aside>
