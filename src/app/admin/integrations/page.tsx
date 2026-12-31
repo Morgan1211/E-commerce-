@@ -47,18 +47,25 @@ export default function AdminIntegrationsPage() {
       <IntegrationForm
         hubtel={{
           clientId: hubtel.clientId,
-          clientSecret: hubtel.clientSecret,
           merchantAccount: hubtel.merchantAccount,
+          disbursementAccount: hubtel.disbursementAccount,
           callbackUrl: hubtel.callbackUrl,
           baseUrl: hubtel.baseUrl,
+          checkoutBaseUrl: hubtel.checkoutBaseUrl,
+          statusBaseUrl: hubtel.statusBaseUrl,
           mode: hubtel.mode,
+          environment: hubtel.environment,
+          hasSecret: Boolean(hubtel.clientSecret),
+          forceSimulator: hubtel.forceSimulator,
+          fromEnv: hubtel.fromEnv,
         }}
         ako={{
-          apiKey: ako.apiKey,
-          apiSecret: ako.apiSecret,
+          keyHint: ako.apiKey ? `${ako.apiKey.slice(0, 8)}…${ako.apiKey.slice(-4)}` : "",
           baseUrl: ako.baseUrl,
-          webhookSecret: ako.webhookSecret,
           mode: ako.mode,
+          environment: ako.environment,
+          hasSecret: Boolean(ako.apiSecret || ako.webhookSecret),
+          fromEnv: ako.fromEnv,
         }}
       />
 

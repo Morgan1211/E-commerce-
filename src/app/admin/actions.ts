@@ -212,9 +212,13 @@ export async function refundOrderAction(formData: FormData): Promise<void> {
   const orderId = Number(formData.get("orderId"));
   const reason = String(formData.get("reason") ?? "Refund approved by admin");
   if (!Number.isFinite(orderId)) return;
-  refundOrder(orderId, reason, actor.email);
-  log(actor, "ORDER_REFUNDED", "order", String(orderId), { reason });
+  const result = await refundOrder(orderId, reason, actor.email);
+  log(actor, result.ok ? "ORDER_REFUNDED" : "ORDER_REFUND_FAILED", "order", String(orderId), {
+    reason,
+    message: result.message,
+  });
   revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/admin/payments");
 }
 
 // ── Categories ──────────────────────────────────────────────────────────────
@@ -354,16 +358,38 @@ export async function saveIntegrationsAction(_prev: ActionState, formData: FormD
   const actor = await requireAdmin("SUPER_ADMIN");
   if (!can(actor.role, "integrations:write")) return { error: "Only a super admin can change integration keys." };
 
-  setSetting("hubtel_client_id", String(formData.get("hubtelClientId") ?? "").trim(), true);
-  setSetting("hubtel_client_secret", String(formData.get("hubtelClientSecret") ?? "").trim(), true);
-  setSetting("hubtel_merchant_account", String(formData.get("hubtelMerchantAccount") ?? "").trim(), true);
-  setSetting("hubtel_callback_url", String(formData.get("hubtelCallbackUrl") ?? "").trim());
-  setSetting("hubtel_base_url", String(formData.get("hubtelBaseUrl") ?? "https://rmp.hubtel.com").trim());
+  const read = (name: string) => String(formData.get(name) ?? "").trim();
 
-  setSetting("ako_api_key", String(formData.get("akoApiKey") ?? "").trim(), true);
-  setSetting("ako_api_secret", String(formData.get("akoApiSecret") ?? "").trim(), true);
-  setSetting("ako_base_url", String(formData.get("akoBaseUrl") ?? "https://api.ako.africa/v1").trim());
-  setSetting("ako_webhook_secret", String(formData.get("akoWebhookSecret") ?? "").trim(), true);
+  // Secrets are write-only: an empty field means "keep the stored value", so the
+  // key never has to travel back to the browser to be re-submitted.
+  const writeIfPresent = (key: string, name: string) => {
+    const value = read(name);
+    if (value) setSetting(key, value, true);
+  };
+
+  writeIfPresent("hubtel_client_id", "hubtelClientId");
+  writeIfPresent("hubtel_client_secret", "hubtelClientSecret");
+  writeIfPresent("hubtel_merchant_account", "hubtelMerchantAccount");
+  writeIfPresent("hubtel_disbursement_account", "hubtelDisbursementAccount");
+  setSetting("hubtel_callback_url", read("hubtelCallbackUrl"));
+  setSetting("hubtel_base_url", read("hubtelBaseUrl") || "https://rmp.sandbox.hubtel.com");
+  setSetting("hubtel_checkout_base_url", read("hubtelCheckoutBaseUrl") || "https://payproxyapi.hubtel.com");
+  setSetting("hubtel_status_base_url", read("hubtelStatusBaseUrl") || "https://api-txnstatus.hubtel.com");
+  setSetting("hubtel_force_simulator", formData.get("forceSimulator") === "on" ? "true" : "false");
+
+  writeIfPresent("ako_api_key", "akoApiKey");
+  writeIfPresent("ako_api_secret", "akoApiSecret");
+  setSetting("ako_base_url", read("akoBaseUrl") || "https://api.ako.africa/v1");
+  writeIfPresent("ako_webhook_secret", "akoWebhookSecret");
+
+  if (formData.get("clearHubtel") === "on") {
+    for (const key of ["hubtel_client_id", "hubtel_client_secret", "hubtel_merchant_account"]) {
+      setSetting(key, "", true);
+    }
+  }
+  if (formData.get("clearAko") === "on") {
+    for (const key of ["ako_api_key", "ako_api_secret", "ako_webhook_secret"]) setSetting(key, "", true);
+  }
 
   log(actor, "INTEGRATIONS_UPDATED", "settings", null);
   revalidatePath("/admin/integrations");
@@ -372,7 +398,9 @@ export async function saveIntegrationsAction(_prev: ActionState, formData: FormD
   const hubtel = getHubtelConfig();
   const ako = getAkoConfig();
   return {
-    success: `Saved. Hubtel mode: ${hubtel.mode} · Ako mode: ${ako.mode}`,
+    success: `Saved. Hubtel: ${hubtel.configured ? `${hubtel.environment ?? "live"} keys · ${hubtel.mode}` : "not configured"}${
+      hubtel.forceSimulator ? " (simulator forced)" : ""
+    } · Ako: ${ako.configured ? `${ako.environment ?? "live"} keys · ${ako.mode}` : "not configured"}`,
   };
 }
 
@@ -383,10 +411,12 @@ export async function testIntegrationAction(_prev: ActionState, formData: FormDa
   if (provider === "hubtel") {
     const config = getHubtelConfig();
     if (!config.configured) {
-      return {
-        error: "Hubtel credentials are missing. Add Client ID, Client Secret and Merchant Account first.",
-      };
+      return { error: "Hubtel credentials are missing. Add Client ID, Client Secret and Merchant Account first." };
     }
+    if (config.forceSimulator) {
+      return { error: "The simulator is forced on — turn it off before testing live calls." };
+    }
+
     const hubtel = createPaymentProvider();
     const result = await hubtel.initiate({
       amount: 1,
@@ -398,19 +428,30 @@ export async function testIntegrationAction(_prev: ActionState, formData: FormDa
       callbackUrl: config.callbackUrl,
       returnUrl: config.callbackUrl,
     });
-    return result.ok
-      ? { success: `Hubtel reachable — ${result.message}` }
-      : { error: `Hubtel responded: ${result.message}` };
+
+    if (result.mode === "live" && !result.simulated) {
+      return {
+        success: `Hubtel ${config.environment ?? "live"} API reached — ${result.message}${
+          result.checkoutUrl ? " (checkout link returned)" : ""
+        }`,
+      };
+    }
+    return { error: `Hubtel could not be reached: ${result.message}` };
   }
 
   if (provider === "ako") {
+    const config = getAkoConfig();
     const quote = await getDeliveryQuote({
       pickup: { address: "Morgan Deals Hub, Kumasi" },
       dropoff: { address: "Ahodwo, Kumasi", city: "Kumasi", region: "Ashanti" },
     });
-    return quote.ok
-      ? { success: `Ako reachable (${quote.mode}) — quote GH₵ ${quote.fee.toFixed(2)}, ETA ${quote.etaMinutes} mins` }
-      : { error: `Ako responded: ${quote.message}` };
+    return quote.mode === "live"
+      ? {
+          success: `Ako ${config.environment ?? "live"} API reached (quote GH₵ ${quote.fee.toFixed(2)}, ETA ${
+            quote.etaMinutes
+          } mins)`,
+        }
+      : { error: `Ako could not be reached: ${quote.message}` };
   }
 
   return { error: "Unknown provider" };

@@ -13,6 +13,8 @@ export interface InitiatePaymentInput {
 
 export interface InitiatePaymentResult {
   ok: boolean;
+  /** True when the request was served by the in-app simulator (no credentials, or the provider was unreachable). */
+  simulated?: boolean;
   provider: string;
   mode: PaymentMode;
   providerReference: string | null;

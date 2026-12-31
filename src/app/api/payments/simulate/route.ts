@@ -11,9 +11,6 @@ import { markOrderFailed, markOrderPaid } from "@/lib/services/orders";
 export async function POST(request: Request) {
   try {
     const config = getHubtelConfig();
-    if (config.configured) {
-      return fail("Simulation is disabled while live Hubtel credentials are configured.", 403);
-    }
 
     const { reference, action } = await request.json();
     if (!reference || !["success", "fail"].includes(action)) {
@@ -25,6 +22,23 @@ export async function POST(request: Request) {
       [String(reference)],
     );
     if (!order) return fail("Order not found", 404);
+
+    // Live Hubtel with a real checkout URL must be paid on Hubtel's own page.
+    // Simulation stays available when the mode is off or the request fell back.
+    const payment = queryOne<{ raw_response: string | null; checkout_url: string | null }>(
+      "SELECT raw_response, checkout_url FROM payments WHERE order_id = ? ORDER BY id DESC LIMIT 1",
+      [order.id],
+    );
+    const simulated = (() => {
+      try {
+        return Boolean(JSON.parse(payment?.raw_response ?? "{}").simulated);
+      } catch {
+        return false;
+      }
+    })();
+    if (config.mode === "live" && !simulated && payment?.checkout_url) {
+      return fail("This payment must be completed on Hubtel. Use “check status” instead.", 403);
+    }
     if (order.payment_status === "PAID") return ok({ ok: true, status: "PAID", message: "Already paid" });
 
     if (action === "success") {

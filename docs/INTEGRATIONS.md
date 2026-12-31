@@ -21,11 +21,37 @@ charges are created and no rider is booked.
 
 | Setting | Env var | Where to find it |
 | --- | --- | --- |
-| Client ID | `HUBTEL_CLIENT_ID` | Hubtel developer dashboard → your app |
-| Client secret | `HUBTEL_CLIENT_SECRET` | same app |
-| Merchant account | `HUBTEL_MERCHANT_ACCOUNT` | Hubtel dashboard header |
-| Base URL | `HUBTEL_BASE_URL` | `https://rmp.sandbox.hubtel.com` (sandbox) / `https://rmp.hubtel.com` (live) |
+| API ID / Client ID | `HUBTEL_CLIENT_ID` | Hubtel developer dashboard → your app |
+| Secret key | `HUBTEL_CLIENT_SECRET` | same app (`sk_test_…` for sandbox) |
+| Collection account | `HUBTEL_MERCHANT_ACCOUNT` | Hubtel dashboard (e.g. `2017294`) |
+| Disbursement account | `HUBTEL_DISBURSEMENT_ACCOUNT` | used for refunds/payouts (e.g. `2017295`) |
+| Receive-money host | `HUBTEL_BASE_URL` | `https://rmp.sandbox.hubtel.com` (sandbox) / `https://rmp.hubtel.com` (live) |
+| Hosted checkout host | `HUBTEL_CHECKOUT_BASE_URL` | `https://payproxyapi.hubtel.com` |
+| Transaction status host | `HUBTEL_STATUS_BASE_URL` | `https://api-txnstatus.hubtel.com` |
 | Callback URL | `HUBTEL_CALLBACK_URL` | `{SITE_URL}/api/payments/hubtel/callback` |
+
+> **Careful:** `https://developers.hubtel.com/sandbox` is the documentation portal, not an API
+> host. Requests sent there will never succeed — use the three API hosts above.
+
+Credentials can be supplied two ways, and **environment variables win**:
+
+1. `.env.local` (recommended for deployments — never committed).
+2. Admin → Integrations (stored in the `settings` table, secrets write-only and never sent
+   back to the browser; the screen shows a banner when env vars are overriding it).
+
+`HUBTEL_FORCE_SIMULATOR=true` keeps the in-app simulator running even with valid keys, which is
+handy when the API is unreachable from your network.
+
+### Endpoints used
+
+| Purpose | Method + path |
+| --- | --- |
+| Card / hosted checkout | `POST {CHECKOUT_HOST}/items/initiate` → `data.checkoutUrl` |
+| Mobile money push | `POST {BASE_URL}/v2/merchantaccount/merchants/{collection}/receive/mobilemoney` |
+| Transaction status | `GET {STATUS_HOST}/transactions/{collection}/status?clientReference=…` |
+| Refund / payout | `POST {BASE_URL}/v2/merchantaccount/merchants/{disbursement}/disburse/mobilemoney` |
+
+All calls time out after 4.5s and are made with `Authorization: Basic base64(clientId:clientSecret)`.
 
 ### Checkout flow
 
@@ -44,6 +70,20 @@ charges are created and no rider is booked.
    writes an `order_events` row and notifies the customer.
 5. Success returns the customer to `/orders/<reference>`, which shows the timeline,
    invoice (`/api/orders/<reference>/invoice`) and delivery status.
+
+### When Hubtel is unreachable (fail-open, never fail-closed)
+
+Checkout must never dead-end a paying customer, so:
+
+- a transport failure (DNS, timeout, TLS) flips **that payment** to the in-app simulator and
+  records the exact endpoint + error on the payment row;
+- the checkout screen shows the reason verbatim, with the approve/decline controls;
+- a **60-second circuit breaker** then short-circuits further calls, so the next checkout is
+  instant instead of burning another timeout;
+- HTTP-level rejections (bad keys, invalid payload) are recorded the same way, with Hubtel's
+  response code in the message;
+- `/api/payments/simulate` refuses to fire when a real `checkout_url` exists, so live payments
+  can never be "approved" locally.
 
 ### Callback contract
 
@@ -69,9 +109,13 @@ formats both work. Unknown fields are ignored.
 
 ### Refunds
 
-`refundOrderAction` (admin) writes a `REFUNDED` payment row and moves the order to
-`REFUNDED`. When live credentials are present the provider's refund endpoint is called
-first; a provider error aborts the local change so books and gateway never disagree.
+`refundOrderAction` (admin) calls the disbursement API first, then writes the `REFUNDED`
+payment row and moves the order to `REFUNDED`. A provider rejection aborts the local change so
+books and gateway never disagree; a transport failure is reported to the admin and logged as
+`ORDER_REFUND_FAILED` rather than silently pretending the money moved.
+
+Cash-on-delivery orders and unprovisioned disbursement accounts skip the API and are recorded
+as manual refunds.
 
 ---
 
@@ -86,6 +130,8 @@ first; a provider error aborts the local change so books and gateway never disag
 | Base URL | `AKO_BASE_URL` | Default `https://api.ako.africa/v1` |
 | Webhook secret | `AKO_WEBHOOK_SECRET` | HMAC-SHA256 key for inbound events |
 
+Keys beginning `ak_test_` are treated as sandbox credentials and shown as such in the admin UI.
+
 ### Quote → dispatch
 
 1. At checkout, `/api/delivery/quote` calls `getDeliveryQuote({ pickup, dropoff })`
@@ -99,6 +145,11 @@ first; a provider error aborts the local change so books and gateway never disag
      customer contact,
    - stores `provider_reference`, rider name/phone, ETA and `tracking_url`,
    - moves the order to `AWAITING_PICKUP` and appends an `order_events` row.
+
+If the Ako API cannot be reached, dispatch falls back to a simulated rider (recorded as
+`"fallback": true` with the error in `deliveries.raw_response`) so fulfilment is never blocked;
+a 60-second circuit breaker prevents repeated timeouts. HTTP-level rejections (e.g. 401 on a bad
+key) still fail loudly so the credentials get fixed.
 3. The customer sees rider details on `/orders/<reference>` and `/track`.
 
 ### Webhook
@@ -163,5 +214,14 @@ curl -X POST localhost:3000/api/webhooks/delivery/ako \
   -d '{"event":"delivery.delivered","data":{"deliveryId":"AKO-1","orderReference":"MD-2026-000123"}}'
 ```
 
-`/admin/integrations` shows the live/sandbox state of each provider plus two
-**Test connection** buttons that perform a real authenticated ping.
+`/admin/integrations` shows each provider's mode (Live / Simulator), the key environment
+(test/live), and two **Test connection** buttons that perform a real authenticated ping and
+report the provider's own response — including "could not be reached" when the network blocks
+egress.
+
+To push credentials into the database instead of `.env.local`:
+
+```bash
+set -a; . ./.env.local; set +a   # load the keys into the shell
+npm run db:keys                  # writes them to the settings table
+```

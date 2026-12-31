@@ -83,31 +83,66 @@ export interface HubtelConfig {
   clientId: string;
   clientSecret: string;
   merchantAccount: string;
+  /** Account used for payouts / refunds, when the merchant has one provisioned. */
+  disbursementAccount: string;
   baseUrl: string;
+  checkoutBaseUrl: string;
+  statusBaseUrl: string;
   callbackUrl: string;
   configured: boolean;
+  /** Credentials look like test keys ("sk_test_…", sandbox host, …). */
+  environment: "test" | "live" | null;
+  /** When true the in-app simulator is used even with credentials present. */
+  forceSimulator: boolean;
+  /** Credentials supplied through environment variables (they win over the database). */
+  fromEnv: boolean;
   mode: "live" | "sandbox-simulation";
 }
 
 export function getHubtelConfig(): HubtelConfig {
   const s = getAllSettings();
-  const clientId = (process.env.HUBTEL_CLIENT_ID || s.hubtel_client_id || "").trim();
-  const clientSecret = (process.env.HUBTEL_CLIENT_SECRET || s.hubtel_client_secret || "").trim();
-  const merchantAccount = (process.env.HUBTEL_MERCHANT_ACCOUNT || s.hubtel_merchant_account || "").trim();
-  const baseUrl = (process.env.HUBTEL_BASE_URL || s.hubtel_base_url || "https://rmp.hubtel.com").trim();
+  const pick = (envKey: string, settingKey: string) =>
+    (process.env[envKey] || s[settingKey] || "").trim();
+
+  const clientId = pick("HUBTEL_CLIENT_ID", "hubtel_client_id");
+  const clientSecret = pick("HUBTEL_CLIENT_SECRET", "hubtel_client_secret");
+  const merchantAccount = pick("HUBTEL_MERCHANT_ACCOUNT", "hubtel_merchant_account");
+  const disbursementAccount = pick("HUBTEL_DISBURSEMENT_ACCOUNT", "hubtel_disbursement_account");
+  const configured = Boolean(clientId && clientSecret && merchantAccount);
+
+  // Test keys → default every host to its sandbox counterpart.
+  const looksTest =
+    /^sk_test/i.test(clientSecret) ||
+    /^test/i.test(clientId) ||
+    /sandbox|developers\.hubtel/i.test(pick("HUBTEL_BASE_URL", "hubtel_base_url"));
+
+  const environment: HubtelConfig["environment"] = !configured ? null : looksTest ? "test" : "live";
+
+  const baseUrl =
+    pick("HUBTEL_BASE_URL", "hubtel_base_url") ||
+    (looksTest ? "https://rmp.sandbox.hubtel.com" : "https://rmp.hubtel.com");
+  const checkoutBaseUrl = pick("HUBTEL_CHECKOUT_BASE_URL", "hubtel_checkout_base_url") || "https://payproxyapi.hubtel.com";
+  const statusBaseUrl = pick("HUBTEL_STATUS_BASE_URL", "hubtel_status_base_url") || "https://api-txnstatus.hubtel.com";
   const callbackUrl =
-    (process.env.HUBTEL_CALLBACK_URL || s.hubtel_callback_url || "").trim() ||
+    pick("HUBTEL_CALLBACK_URL", "hubtel_callback_url") ||
     `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/api/payments/hubtel/callback`;
 
-  const configured = Boolean(clientId && clientSecret && merchantAccount);
+  const forceSimulator = pick("HUBTEL_FORCE_SIMULATOR", "hubtel_force_simulator") === "true";
+
   return {
     clientId,
     clientSecret,
     merchantAccount,
+    disbursementAccount,
     baseUrl,
+    checkoutBaseUrl,
+    statusBaseUrl,
     callbackUrl,
     configured,
-    mode: configured ? "live" : "sandbox-simulation",
+    environment,
+    forceSimulator,
+    fromEnv: Boolean(process.env.HUBTEL_CLIENT_ID || process.env.HUBTEL_CLIENT_SECRET || process.env.HUBTEL_MERCHANT_ACCOUNT),
+    mode: configured && !forceSimulator ? "live" : "sandbox-simulation",
   };
 }
 
@@ -119,6 +154,10 @@ export interface AkoConfig {
   baseUrl: string;
   webhookSecret: string;
   configured: boolean;
+  /** "ak_test_…" keys are Ako's sandbox credentials. */
+  environment: "test" | "live" | null;
+  /** Credentials supplied through environment variables (they win over the database). */
+  fromEnv: boolean;
   mode: "live" | "sandbox-simulation";
 }
 
@@ -129,5 +168,14 @@ export function getAkoConfig(): AkoConfig {
   const baseUrl = (process.env.AKO_BASE_URL || s.ako_base_url || "https://api.ako.africa/v1").trim();
   const webhookSecret = (process.env.AKO_WEBHOOK_SECRET || s.ako_webhook_secret || "").trim();
   const configured = Boolean(apiKey);
-  return { apiKey, apiSecret, baseUrl, webhookSecret, configured, mode: configured ? "live" : "sandbox-simulation" };
+  return {
+    apiKey,
+    apiSecret,
+    baseUrl,
+    webhookSecret,
+    configured,
+    environment: !configured ? null : /^ak_test/i.test(apiKey) ? "test" : "live",
+    fromEnv: Boolean(process.env.AKO_API_KEY || process.env.AKO_API_SECRET),
+    mode: configured ? "live" : "sandbox-simulation",
+  };
 }

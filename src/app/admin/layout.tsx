@@ -37,6 +37,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           pendingOrders={pending?.count ?? 0}
           hubtelMode={hubtel.mode}
           akoMode={ako.mode}
+          keyEnvironment={hubtel.environment === "test" || ako.environment === "test" ? "test" : hubtel.environment ?? ako.environment}
         />
         <div className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-6">{children}</div>
       </div>
