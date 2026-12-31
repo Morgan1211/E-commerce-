@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Produces .next/standalone with only the files needed at runtime — used by the
+  // Dockerfile. `next start` still works unchanged.
+  output: "standalone",
   serverExternalPackages: ["node:sqlite"],
   images: {
     remotePatterns: [{ protocol: "https", hostname: "**" }],

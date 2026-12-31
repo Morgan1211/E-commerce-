@@ -1,0 +1,52 @@
+# Single-node deployment: app + persistent volume + TLS-terminating proxy.
+#
+#   cp .env.example .env.production   # fill in the real values
+#   docker compose up -d --build
+#
+# Caddy fetches a Let's Encrypt certificate automatically once DOMAIN below
+# resolves to this server. Remove the `caddy` service if you already run a
+# proxy or terminate TLS at your host's load balancer.
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      NODE_ENV: production
+      DATABASE_PATH: /app/data/morgan-deals.db
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    volumes:
+      - morgan-data:/app/data
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  morgan-data:
+  caddy-data:
+  caddy-config:

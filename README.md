@@ -111,7 +111,7 @@ src/
 │   │                         account/*, auth/*, help, about, contact, legal/*
 │   ├── admin/                role-guarded console + server actions
 │   └── api/                  auth, cart, checkout, coupons, orders, payments,
-│                             delivery, webhooks, contact, reviews, newsletter
+│                             delivery, webhooks, contact, reviews, newsletter, health
 ├── components/
 │   ├── layout/               header, search, footer, logo, newsletter
 │   ├── shop/                 product card, gallery, purchase panel, cart, checkout,
@@ -179,7 +179,30 @@ invalidates all existing sessions.
 
 ---
 
-## Going live checklist
+## Deployment
+
+Morgan Deals is a long-running Node 22 server with a SQLite file on disk, so it needs a host
+with a **persistent volume** and a public HTTPS URL (VPS, Railway, Render, Fly.io, Docker —
+not serverless).
+
+Full step-by-step instructions, including systemd units, a Dockerfile, webhook registration
+and a go-live checklist: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
+
+```bash
+cp .env.example .env.production     # fill in APP_SECRET + NEXT_PUBLIC_SITE_URL
+npm ci && npm run build && npm run start
+curl -s http://localhost:3000/api/health
+```
+
+Operational helpers:
+
+```bash
+npm run db:backup /var/backups/morgan          # consistent snapshot, keeps 14
+npm run user:password admin@morgandeals.com '…' # rotate the seeded demo password
+npm run db:keys                                 # push HUBTEL_*/AKO_* env vars into the DB
+```
+
+### Going live checklist
 
 1. Set `APP_SECRET`, `NEXT_PUBLIC_SITE_URL` and `NODE_ENV=production`.
 2. Enter Hubtel live credentials at `/admin/integrations`; register the callback URL
