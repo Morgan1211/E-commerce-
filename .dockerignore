@@ -15,3 +15,5 @@ LICENSE
 Dockerfile
 .dockerignore
 docker-compose.yml
+preview-snapshots
+fly.toml

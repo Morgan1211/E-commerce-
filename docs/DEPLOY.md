@@ -275,6 +275,10 @@ the `morgan-data` volume. Without compose:
 
 ```bash
 docker build --build-arg NEXT_PUBLIC_SITE_URL=https://morgandeals.com -t morgan-deals .
+
+Or skip building locally — `.github/workflows/docker-publish.yml` publishes the same image to
+`ghcr.io/<owner>/morgan-deals:latest` on every push to `main`, which is what free container
+hosts need (they cap build memory below what the Next.js build requires).
 docker run -d --name morgan \
   -p 3000:3000 \
   -v morgan-data:/app/data \

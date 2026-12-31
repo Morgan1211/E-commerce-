@@ -7,7 +7,7 @@ and needs no credit card**. Ordered by how much they actually behave like a serv
 | --- | --- | --- | --- | --- |
 | **Tailscale Funnel** | ✅ your own disk | ✅ `https://<machine>.<tailnet>.ts.net` | Yes | **Use this.** Real store, real orders, shareable link |
 | **Cloudflare quick tunnel** | ✅ your own disk | ❌ random `*.trycloudflare.com` each start | Yes | Instant demo, one-off webhook test |
-| **SnapDeploy** | ❌ files lost on sleep/redeploy | ✅ `https://<name>.containers.snapdeploy.app` | No | Sending someone a clickable demo |
+| **SnapDeploy** | ❌ files lost on sleep/redeploy | ✅ `https://<name>.containers.snapdeploy.app` | No | Clickable demo of a **prebuilt** image (see Option C) |
 | **Render Free** | ❌ no disk on free | ✅ `*.onrender.com` | No | Same as above; 750 h/month |
 | **blitz.cloud** | ⚠️ 10 GB, unverified per-app | ✅ `*.prod.page` | No | Experimental |
 
@@ -102,26 +102,58 @@ whose DNS is on Cloudflare — DuckDNS doesn't qualify, so use Funnel instead.
 
 ---
 
-## Option C — SnapDeploy (no card, no local machine)
+## Option C — SnapDeploy / blitz.cloud (no card, no local machine)
 
-A real container host with a permanent free tier. The repo already has a
-`Dockerfile`, so this is click-driven:
+Free container hosts that take a Docker image. Two catches, both measured rather
+than guessed:
 
-1. Sign up at **https://snapdeploy.dev** with GitHub (no card).
-2. **New container → GitHub repo** → `Morgan1211/E-commerce-`.
-   It detects the `Dockerfile`; no build command needed.
-3. Add environment variables in the dashboard — the same keys as `.env.example`.
-   Set `NEXT_PUBLIC_SITE_URL` to the `https://<name>.containers.snapdeploy.app`
-   URL it gives you, plus `COOKIE_SECURE=true` and `DATABASE_PATH=/app/data/morgan-deals.db`.
-4. Deploy. First visit takes 60–90 s if the container was asleep.
+| Catch | Detail |
+| --- | --- |
+| **Dockerfile stages** | SnapDeploy Small allows **2 stages**. The Dockerfile in this repo is now exactly 2 — that error is gone. |
+| **Build memory** | 512 MB. Building this app peaks at **~1.06 GB RSS** here, so SnapDeploy will OOM-kill the build even at 2 stages. |
 
-Free limits: **4 containers, 512 MB / 0.25 vCPU each, 100 container-hours per
-month**, sleeps after 15 minutes idle. Wake-ups are triggered by a *browser
-visit* — webhooks and cron pings do **not** wake it, so Hubtel/Ako callbacks will
-be lost while it sleeps. Treat it as a demo URL only.
+So the workaround is to **deploy a prebuilt image** — the build runs on GitHub's
+runners (16 GB, free for public repos), the container host only pulls and runs it.
 
-> The image builds and runs fine there, but `/app/data` is container-local: after
-> a sleep or redeploy the database is re-seeded from scratch.
+**1. Let GitHub build it.** `.github/workflows/docker-publish.yml` publishes on
+every push to `main`:
+
+```
+ghcr.io/<your-github-username>/morgan-deals:latest
+```
+
+Make the package public: repo → **Packages → morgan-deals → Package settings →
+Change visibility → Public**. (A trailing hyphen in the repo name is not a legal
+image name, which is why the workflow pins the name explicitly.)
+
+**2. Deploy the image** at https://snapdeploy.dev → *New container → Public image*
+→ paste `ghcr.io/<user>/morgan-deals:latest`. No build step, no stage limit.
+
+**3. Environment variables** (dashboard → Environment):
+
+```ini
+NODE_ENV=production
+PORT=3000
+HOSTNAME=0.0.0.0
+DATABASE_PATH=/app/data/morgan-deals.db
+COOKIE_SECURE=true
+NEXT_PUBLIC_SITE_URL=https://<name>.containers.snapdeploy.app
+APP_SECRET=<openssl rand -base64 48>
+# plus HUBTEL_* and AKO_* from .env.example
+```
+
+**4. Deploy.** First visit takes 60–90 s if it was asleep.
+
+Free limits: 4 containers, 512 MB / 0.25 vCPU each, 100 container-hours/month,
+sleeps after 15 min idle, woken only by a browser visit — webhooks and cron pings
+do **not** wake it.
+
+> **Still demo-only.** `/app/data` is container-local: every sleep or redeploy
+> re-seeds the database. Orders, users and settings written by a visitor do not
+> survive. For a shop that keeps its data, use Option A (real disk) or a VM.
+
+`blitz.cloud` works the same way: free, no card, 5 apps, 10 GB storage, sleeps
+after 30 min, images must be `linux/amd64` (the workflow builds amd64).
 
 ---
 
