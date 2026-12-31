@@ -50,7 +50,23 @@ export async function setSessionCookie(user: { id: number; email: string; role: 
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    // Secure only when we are actually served over HTTPS. Deploying by bare IP
+    // (http://203.0.113.10) is a supported staging mode before DNS exists; a
+    // Secure cookie there would be dropped by the browser and every login would
+    // silently fail.
+    //
+    // COOKIE_SECURE is a plain (non NEXT_PUBLIC_) variable so it is read at
+    // runtime — flipping http→https does not need a rebuild. Without it we fall
+    // back to the build-time site URL, which only covers the HTTPS case.
+    secure: (() => {
+      const explicit = process.env.COOKIE_SECURE;
+      if (explicit === "true") return true;
+      if (explicit === "false") return false;
+      return (
+        process.env.NODE_ENV === "production" &&
+        (process.env.NEXT_PUBLIC_SITE_URL ?? "").startsWith("https")
+      );
+    })(),
     path: "/",
     maxAge: SESSION_MAX_AGE,
   });

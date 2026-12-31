@@ -28,6 +28,7 @@ Decide these three values now:
 | Variable | Example | Notes |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | `https://morgandeals.com` | No trailing slash. Used for webhooks, sitemap, metadata. |
+| `COOKIE_SECURE` | `true` | Session cookie `Secure` flag. Omit to auto-detect from the site URL; set `false` for `http://` staging (bare IP before DNS). |
 | `APP_SECRET` | 48-byte random string | Changing it later invalidates all sessions. |
 | `DATABASE_PATH` | `/app/data/morgan-deals.db` | Must live on the persistent volume. |
 

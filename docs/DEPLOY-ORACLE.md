@@ -163,6 +163,13 @@ curl -sI https://morgandeals.duckdns.org/ | head -3   # HTTP/2 200
 systemctl status caddy --no-pager | head -5
 ```
 
+Until DNS is ready the site runs over plain **http://<public-ip>/** — and logins
+work there, because the bootstrap writes `COOKIE_SECURE=false` for an `http://`
+site URL (a `Secure` cookie over plain HTTP is silently dropped, which looks
+exactly like "wrong password"). Re-running with a domain flips it back to `true`
+and rebuilds. Not something to leave running though: no HTTPS means no
+Hubtel/Ako callbacks and no transport security.
+
 If the certificate fails, it is almost always one of: DNS not propagated yet
 (wait, then `sudo systemctl restart caddy`), port 80 blocked by the security
 list, or the DuckDNS record still pointing at an old IP.
@@ -238,7 +245,8 @@ Run these in order; each one should pass before you send the link to anyone.
 | `502` from Caddy | App not up | `journalctl -u morgan-deals -n 50` |
 | `EADDRINUSE` on restart | Old process still bound | `sudo systemctl restart morgan-deals` (unit kills the cgroup) |
 | Console shows instance `STOPPED` after weeks | Always Free idle reclamation | Start it; consider a weekly `curl` from cron or move to a paid micro if this matters |
-| Admin login works locally, not over HTTPS | Cookies set `Secure`; site URL mismatch | Set `NEXT_PUBLIC_SITE_URL=https://<domain>` and restart |
+| Login "succeeds" but you stay logged out on `http://<ip>` | `Secure` cookie dropped over plain HTTP | `COOKIE_SECURE=false` in `.env.production`, `systemctl restart morgan-deals` |
+| Login fails only over HTTPS | Cookie built for `http://` | Set `NEXT_PUBLIC_SITE_URL=https://<domain>`, `COOKIE_SECURE=true`, re-run the provisioner (it rebuilds) |
 
 ---
 

@@ -98,6 +98,7 @@ else
 fi
 
 # ── 5. Environment file ────────────────────────────────────────────────────
+if [[ "${SITE_URL}" == https://* ]]; then COOKIE_SECURE=true; else COOKIE_SECURE=false; fi
 ENV_FILE="${APP_DIR}/.env.production"
 if [[ ! -f "${ENV_FILE}" ]]; then
   log "Writing ${ENV_FILE} — FILL IN THE SECRETS BEFORE GOING LIVE"
@@ -105,7 +106,11 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 NODE_ENV=production
 PORT=${APP_PORT}
 HOSTNAME=127.0.0.1
+# http:// (bare IP) works for staging: COOKIE_SECURE=false keeps the session
+# cookie usable so logins succeed. Switch to https:// as soon as DNS is ready
+# (re-run this script — it rebuilds and sets COOKIE_SECURE=true).
 NEXT_PUBLIC_SITE_URL=${SITE_URL}
+COOKIE_SECURE=${COOKIE_SECURE}
 APP_SECRET=$(head -c 48 /dev/urandom | base64 | tr -d '\n')
 DATABASE_PATH=${APP_DIR}/data/morgan-deals.db
 
