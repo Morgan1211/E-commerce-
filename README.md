@@ -188,6 +188,15 @@ not serverless).
 Full step-by-step instructions, including systemd units, a Dockerfile, webhook registration
 and a go-live checklist: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
+Free-forever option (Oracle Cloud Always Free or GCP e2-micro — both give a real disk):
+the guide includes a one-command bootstrap that installs Node, Caddy, HTTPS, systemd and
+swap on a fresh Ubuntu box.
+
+```bash
+# on the server, as root
+sudo bash scripts/provision-vps.sh morgandeals.com
+```
+
 ```bash
 cp .env.example .env.production     # fill in APP_SECRET + NEXT_PUBLIC_SITE_URL
 npm ci && npm run build && npm run start

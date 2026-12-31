@@ -22,6 +22,7 @@ COPY . .
 # public URL has to be known here as well as at runtime.
 ARG NEXT_PUBLIC_SITE_URL="http://localhost:3000"
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+ENV BUILD_STANDALONE=true
 RUN npm run build
 
 FROM node:22-bookworm-slim AS runner

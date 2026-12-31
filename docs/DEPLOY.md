@@ -36,6 +36,66 @@ Decide these three values now:
 
 ---
 
+## Free hosting — what actually works
+
+The app needs a **disk that survives restarts**. That single requirement eliminates most
+"free" PaaS tiers:
+
+| Host | Free tier | Persistent disk? | Verdict |
+| --- | --- | --- | --- |
+| **Oracle Cloud Always Free** | 4 ARM cores / 24 GB RAM / 200 GB disk, forever | ✅ | **Best free option.** Needs a card for identity verification (not charged). |
+| **Google Cloud e2-micro** | 1 always-free micro VM (us-central1/1/1), 30 GB disk | ✅ | Good, but 1 GB RAM → the bootstrap script adds swap. |
+| **AWS Free Tier** | t3.micro for 12 months | ✅ | Free only for a year. |
+| Railway | ~$5 trial credit, then usage-based | ✅ volumes | Cheap, not free. |
+| Render | free web service | ❌ no disk on free | Database wiped on every deploy/restart — **don't**. |
+| Koyeb / Netlify / Vercel free | free | ❌ | No writable disk, no long-running process. |
+| Fly.io | pay-as-you-go (free allowance removed) | ✅ volumes | ~$2/mo, excellent. |
+
+So: **Oracle Cloud Always Free** or **GCP e2-micro** are the two genuinely free-and-valid
+choices. Both are plain Ubuntu VMs, which the bootstrap script below handles end-to-end.
+
+### One command
+
+On a fresh Ubuntu 22.04/24.04 VM, as root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Morgan1211/E-commerce-/main/scripts/provision-vps.sh -o provision.sh
+sudo bash provision.sh morgandeals.com      # your domain, or the VM's public IP
+```
+
+It installs Node 22 + Caddy + UFW, adds swap on 1 GB VMs, creates the `morgan` user, clones
+the repo, writes `/srv/morgan/.env.production` (chmod 600, with a freshly generated
+`APP_SECRET`), builds, installs the systemd unit, configures HTTPS, opens 22/80/443 and waits
+until `/api/health` answers. Re-run the same command any time to redeploy.
+
+### Oracle Cloud Always Free — the click path
+
+1. Sign up at `cloud.oracle.com` → **Always Free** resources only.
+2. **Compute → Instances → Create**: shape **VM.Standard.A1.Flex** (ARM), 1–4 OCPU,
+   6–24 GB RAM, image **Canonical Ubuntu 24.04**, 50 GB boot volume.
+3. Download the SSH key, then add an **ingress rule** for TCP 80 and 443 in the default
+   security list (Oracle blocks them by default — the app will be unreachable otherwise).
+4. Reserve a **public IP**, point your domain's `A` record at it.
+5. SSH in and run the bootstrap command above.
+
+> ARM note: the app is pure JavaScript with no native modules, so the ARM shape needs no
+> extra work.
+
+### GCP e2-micro
+
+Create an **e2-micro** in `us-central1` (always-free region), Ubuntu 24.04, 30 GB standard
+disk, allow HTTP/HTTPS traffic, then run the bootstrap. The script detects < 2 GB RAM and
+creates a 2 GB swap file so the Next.js build completes.
+
+### No server at all?
+
+This sandbox's dev server (the live preview you can open from the session) is a real running
+instance — fine for demos and client review, but it is not a permanent home. For a
+zero-infrastructure demo, `docker compose up` on any machine plus a
+[Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+(`cloudflared tunnel --url http://localhost:3000`) gives you a temporary public HTTPS URL in
+one command — enough to test Hubtel callbacks before you commit to hosting.
+
 ## 1. Option A — a VPS with systemd + Caddy (cheapest, ~$5/mo)
 
 Target: Ubuntu 24.04 on Hetzner/DigitalOcean/Contabo, DNS `A` record pointing at the box.
@@ -157,7 +217,8 @@ Both platforms run a Node process with a mounted disk, which is exactly what thi
 4. Build: `npm ci && npm run build` · Start: `npm run start`.
 5. Settings → Networking → Generate domain, then point `NEXT_PUBLIC_SITE_URL` at it and redeploy.
 
-**Render**
+**Render** — note the free plan has **no disk**, so you must be on a paid instance type for
+storage to persist (build/start settings are otherwise identical).
 
 1. New → Web Service → repo, runtime **Node 22**, build `npm ci && npm run build`,
    start `npm run start`.
