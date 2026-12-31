@@ -1,0 +1,83 @@
+#cloud-config
+# ─────────────────────────────────────────────────────────────────────────────
+# Morgan Deals — Oracle Cloud Always Free bootstrap (Ubuntu 22.04 / 24.04)
+#
+# Paste this whole file into "Show advanced options → Management → Cloud-init
+# script" when creating the instance. On first boot it installs Node 22, Caddy
+# and the app, then serves the storefront on http://<public-ip>/.
+#
+# No domain is known at boot time, so this run is HTTP-only on port 80. Once
+# your DNS points at the instance, run this on the box to switch on HTTPS:
+#
+#   sudo bash /srv/morgan-setup/scripts/provision-vps.sh deals.example.com
+#
+# Logs: /var/log/morgan-provision.log   ·   Summary: /root/SETUP.txt
+# ─────────────────────────────────────────────────────────────────────────────
+package_update: true
+package_upgrade: false
+packages:
+  - git
+  - curl
+  - ca-certificates
+
+write_files:
+  - path: /root/bootstrap.sh
+    permissions: '0755'
+    owner: root:root
+    content: |
+      #!/usr/bin/env bash
+      set -uo pipefail
+      LOG=/var/log/morgan-provision.log
+      exec > >(tee -a "$LOG") 2>&1
+      echo "[bootstrap] $(date -u +%FT%TZ) starting"
+
+      REPO="https://github.com/Morgan1211/E-commerce-.git"
+      SRC="/srv/morgan-setup"
+
+      echo "[bootstrap] fetching $REPO"
+      rm -rf "$SRC"
+      git clone --depth 1 --branch main "$REPO" "$SRC" || {
+        echo "[bootstrap] clone failed — repo private or network blocked"; exit 1; }
+
+      echo "[bootstrap] provisioning (HTTP-only until DNS is ready)"
+      bash "$SRC/scripts/provision-vps.sh" || {
+        echo "[bootstrap] provisioning failed — see $LOG"; exit 1; }
+
+      IP="$(curl -fsS -H 'Authorization: Bearer Oracle' \
+             http://169.254.169.254/opc/v2/vnics/ 2>/dev/null \
+             | sed -n 's/.*"publicIp"[^"]*"\([^"]*\)".*/\1/p' | head -1)"
+      cat > /root/SETUP.txt <<EOF
+      Morgan Deals is installed.
+
+        Storefront : http://${IP:-<this-instance-public-ip>}/
+        Admin      : http://${IP:-<this-instance-public-ip>}/admin
+        App root   : /srv/morgan
+        Env file   : /srv/morgan/.env.production   (chmod 600)
+        Logs       : journalctl -u morgan-deals -f
+
+      If the page does not load, the VCN security list still blocks port 80:
+        Networking -> Virtual Cloud Networks -> <your VCN> -> Security Lists
+        -> Default Security List -> Add Ingress Rule
+        Source 0.0.0.0/0, protocol TCP, destination port 80 (and 443)
+
+      Turn on HTTPS once DNS points here:
+        sudo bash /srv/morgan-setup/scripts/provision-vps.sh yourdomain.com
+
+      Then read docs/DEPLOY-ORACLE.md step 6 (secrets, passwords, webhooks).
+      EOF
+
+      echo "[bootstrap] $(date -u +%FT%TZ) done"
+
+  - path: /root/SETUP.txt
+    permissions: '0644'
+    owner: root:root
+    content: |
+      Morgan Deals bootstrap is running. Watch progress with:
+        tail -f /var/log/morgan-provision.log
+      The full summary appears here when it finishes (5–10 min on 1 vCPU).
+
+runcmd:
+  - [bash, /root/bootstrap.sh]
+  - [touch, /var/lib/morgan-bootstrap.done]
+
+final_message: "Morgan Deals bootstrap finished — open http://<public-ip>/ or read /root/SETUP.txt"

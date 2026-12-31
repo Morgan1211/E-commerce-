@@ -28,6 +28,7 @@ Decide these three values now:
 | Variable | Example | Notes |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | `https://morgandeals.com` | No trailing slash. Used for webhooks, sitemap, metadata. |
+| `COOKIE_SECURE` | `true` | Session cookie `Secure` flag. Omit to auto-detect from the site URL; set `false` for `http://` staging (bare IP before DNS). |
 | `APP_SECRET` | 48-byte random string | Changing it later invalidates all sessions. |
 | `DATABASE_PATH` | `/app/data/morgan-deals.db` | Must live on the persistent volume. |
 
@@ -49,10 +50,21 @@ The app needs a **disk that survives restarts**. That single requirement elimina
 | Railway | ~$5 trial credit, then usage-based | ✅ volumes | Cheap, not free. |
 | Render | free web service | ❌ no disk on free | Database wiped on every deploy/restart — **don't**. |
 | Koyeb / Netlify / Vercel free | free | ❌ | No writable disk, no long-running process. |
-| Fly.io | pay-as-you-go (free allowance removed) | ✅ volumes | ~$2/mo, excellent. |
+| **Fly.io Free** | $5 of usage/month (card) | ✅ volumes (≤5 GB) | **Best no-sysadmin option.** 512 MB + 1 GB volume = $3.84 → $0. [Guide](DEPLOY-FLY.md) |
 
-So: **Oracle Cloud Always Free** or **GCP e2-micro** are the two genuinely free-and-valid
-choices. Both are plain Ubuntu VMs, which the bootstrap script below handles end-to-end.
+So, ranked by how much can go wrong:
+
+1. **[Fly.io Free](DEPLOY-FLY.md)** — $0, always-on, TLS and disk handled. No VM to patch,
+   no firewall to misconfigure. Card needed for the $5 allowance.
+2. **Oracle Cloud Always Free** — the most resources for free ([walkthrough](DEPLOY-ORACLE.md)),
+   but you own the VCN, the iptables rules and the capacity lottery.
+3. **GCP e2-micro** — free forever, US-only regions, 1 GB RAM (the bootstrap adds swap).
+
+All three run the same app; only the first skips the OS entirely.
+
+**No card, no account?** See [`DEPLOY-NOCARD.md`](DEPLOY-NOCARD.md) — Tailscale Funnel
+publishes the app from a machine you already own at a stable HTTPS URL, Cloudflare quick
+tunnels give a throwaway one, and SnapDeploy hosts the Dockerfile with no card at all.
 
 ### One command
 
@@ -70,6 +82,9 @@ until `/api/health` answers. Re-run the same command any time to redeploy.
 
 ### Oracle Cloud Always Free — the click path
 
+> Full walkthrough with the console screenshots-worth of detail, the cloud-init
+> bootstrap and the two-firewall trap: **[DEPLOY-ORACLE.md](DEPLOY-ORACLE.md)**.
+
 1. Sign up at `cloud.oracle.com` → **Always Free** resources only.
 2. **Compute → Instances → Create**: shape **VM.Standard.A1.Flex** (ARM), 1–4 OCPU,
    6–24 GB RAM, image **Canonical Ubuntu 24.04**, 50 GB boot volume.
@@ -80,6 +95,10 @@ until `/api/health` answers. Re-run the same command any time to redeploy.
 
 > ARM note: the app is pure JavaScript with no native modules, so the ARM shape needs no
 > extra work.
+>
+> Two firewalls, not one: the VCN security list **and** the `REJECT` rules Oracle's Ubuntu
+> images ship in `/etc/iptables/rules.v4`. The bootstrap script now inserts the ACCEPT rules
+> for 22/80/443 ahead of that REJECT, so only the security list needs clicking.
 
 ### GCP e2-micro
 
@@ -256,6 +275,10 @@ the `morgan-data` volume. Without compose:
 
 ```bash
 docker build --build-arg NEXT_PUBLIC_SITE_URL=https://morgandeals.com -t morgan-deals .
+
+Or skip building locally — `.github/workflows/docker-publish.yml` publishes the same image to
+`ghcr.io/<owner>/morgan-deals:latest` on every push to `main`, which is what free container
+hosts need (they cap build memory below what the Next.js build requires).
 docker run -d --name morgan \
   -p 3000:3000 \
   -v morgan-data:/app/data \

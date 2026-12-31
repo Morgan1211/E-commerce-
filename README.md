@@ -188,9 +188,20 @@ not serverless).
 Full step-by-step instructions, including systemd units, a Dockerfile, webhook registration
 and a go-live checklist: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
+No card at all? **[docs/DEPLOY-NOCARD.md](docs/DEPLOY-NOCARD.md)** — Tailscale Funnel from a
+machine you already own (stable HTTPS URL, real disk), Cloudflare quick tunnel for a
+throwaway link, or SnapDeploy to host the Dockerfile card-free.
+
+Zero-sysadmin option: **Fly.io Free plan** — `fly.toml` and a step-by-step guide are in
+**[docs/DEPLOY-FLY.md](docs/DEPLOY-FLY.md)** (one 512 MB machine + 1 GB volume = $3.84/month,
+inside the free allowance).
+
 Free-forever option (Oracle Cloud Always Free or GCP e2-micro — both give a real disk):
 the guide includes a one-command bootstrap that installs Node, Caddy, HTTPS, systemd and
-swap on a fresh Ubuntu box.
+swap on a fresh Ubuntu box. Oracle users get a start-to-finish signup walkthrough in
+**[docs/DEPLOY-ORACLE.md](docs/DEPLOY-ORACLE.md)**, plus
+[`deploy/oracle-cloud-init.yaml`](deploy/oracle-cloud-init.yaml) to paste into the
+instance's cloud-init field so the app installs itself on first boot.
 
 ```bash
 # on the server, as root

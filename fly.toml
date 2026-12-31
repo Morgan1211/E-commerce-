@@ -1,0 +1,55 @@
+# Fly.io deployment — free-plan friendly, always-on, persistent volume.
+# Full instructions: docs/DEPLOY-FLY.md
+#
+#   fly apps create <unique-name>        # then put it in `app` below
+#   fly volumes create morgan_data --size 1 --region jnb
+#   fly secrets set APP_SECRET=... HUBTEL_CLIENT_ID=...
+#   fly deploy --ha=false
+#
+# Cost on the Free plan (checked Dec 2026): shared-cpu-1x/512MB $3.69 + 1GB
+# volume $0.15 = $3.84/month, inside the $5 monthly allowance → $0.
+# Memory is 512 MB on purpose: the Next.js server plus node:sqlite will not fit
+# comfortably in 256 MB.
+
+app = "morgan-deals"
+primary_region = "jnb" # Johannesburg (closest to Ghana); alternatives: mad, cdg
+
+[build]
+  [build.args]
+    # NEXT_PUBLIC_* is inlined into the client bundle at build time, so this must
+    # be the final public URL — redeploy after attaching a custom domain.
+    NEXT_PUBLIC_SITE_URL = "https://morgan-deals.fly.dev"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "3000"
+  HOSTNAME = "0.0.0.0"
+  DATABASE_PATH = "/app/data/morgan-deals.db"
+  COOKIE_SECURE = "true"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+# SQLite lives here. Without this mount every deploy wipes orders.
+[[mounts]]
+  source = "morgan_data"
+  destination = "/app/data"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  # Never sleep: Hubtel callbacks and Ako webhooks arrive unannounced, and a
+  # cold-started machine drops them.
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
