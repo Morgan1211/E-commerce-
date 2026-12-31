@@ -50,10 +50,17 @@ The app needs a **disk that survives restarts**. That single requirement elimina
 | Railway | ~$5 trial credit, then usage-based | ✅ volumes | Cheap, not free. |
 | Render | free web service | ❌ no disk on free | Database wiped on every deploy/restart — **don't**. |
 | Koyeb / Netlify / Vercel free | free | ❌ | No writable disk, no long-running process. |
-| Fly.io | pay-as-you-go (free allowance removed) | ✅ volumes | ~$2/mo, excellent. |
+| **Fly.io Free** | $5 of usage/month (card) | ✅ volumes (≤5 GB) | **Best no-sysadmin option.** 512 MB + 1 GB volume = $3.84 → $0. [Guide](DEPLOY-FLY.md) |
 
-So: **Oracle Cloud Always Free** or **GCP e2-micro** are the two genuinely free-and-valid
-choices. Both are plain Ubuntu VMs, which the bootstrap script below handles end-to-end.
+So, ranked by how much can go wrong:
+
+1. **[Fly.io Free](DEPLOY-FLY.md)** — $0, always-on, TLS and disk handled. No VM to patch,
+   no firewall to misconfigure. Card needed for the $5 allowance.
+2. **Oracle Cloud Always Free** — the most resources for free ([walkthrough](DEPLOY-ORACLE.md)),
+   but you own the VCN, the iptables rules and the capacity lottery.
+3. **GCP e2-micro** — free forever, US-only regions, 1 GB RAM (the bootstrap adds swap).
+
+All three run the same app; only the first skips the OS entirely.
 
 ### One command
 

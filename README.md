@@ -188,6 +188,10 @@ not serverless).
 Full step-by-step instructions, including systemd units, a Dockerfile, webhook registration
 and a go-live checklist: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
+Zero-sysadmin option: **Fly.io Free plan** — `fly.toml` and a step-by-step guide are in
+**[docs/DEPLOY-FLY.md](docs/DEPLOY-FLY.md)** (one 512 MB machine + 1 GB volume = $3.84/month,
+inside the free allowance).
+
 Free-forever option (Oracle Cloud Always Free or GCP e2-micro — both give a real disk):
 the guide includes a one-command bootstrap that installs Node, Caddy, HTTPS, systemd and
 swap on a fresh Ubuntu box. Oracle users get a start-to-finish signup walkthrough in

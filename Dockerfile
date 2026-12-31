@@ -45,11 +45,14 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 # Seed + helper scripts (optional but handy from `docker exec`)
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
 
-USER nextjs
+# The entrypoint runs briefly as root to chown the data directory (volumes and
+# bind mounts arrive root-owned), then drops to `nextjs` via setpriv.
+COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 EXPOSE 3000
 VOLUME ["/app/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["node", "server.js"]
