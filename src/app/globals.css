@@ -1,0 +1,135 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-body: "Inter Variable", "Inter", system-ui, sans-serif;
+    --font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-white text-ink-800 antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "ss01";
+  }
+
+  h1, h2, h3, h4, h5 {
+    @apply font-display tracking-[-0.02em] text-ink-900;
+  }
+
+  ::selection {
+    @apply bg-brand-500 text-white;
+  }
+
+  input, select, textarea {
+    @apply outline-none;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: #cbd2dd;
+    border-radius: 999px;
+    border: 2px solid #fff;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: #a3aebf; }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-[1320px] px-4 sm:px-6 lg:px-8;
+  }
+
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all duration-200 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2;
+  }
+  .btn-sm { @apply h-9 px-3.5 text-[13px]; }
+  .btn-md { @apply h-11 px-5; }
+  .btn-lg { @apply h-12 px-6 text-[15px]; }
+  .btn-primary {
+    @apply bg-brand-500 text-white hover:bg-brand-600 active:scale-[.985] shadow-[0_10px_24px_-12px_rgba(255,90,0,.9)];
+  }
+  .btn-dark {
+    @apply bg-ink-900 text-white hover:bg-ink-800 active:scale-[.985];
+  }
+  .btn-outline {
+    @apply border border-ink-200 bg-white text-ink-700 hover:border-ink-300 hover:bg-ink-50 active:scale-[.985];
+  }
+  .btn-ghost {
+    @apply text-ink-600 hover:bg-ink-100 hover:text-ink-900;
+  }
+  .btn-soft {
+    @apply bg-brand-50 text-brand-700 hover:bg-brand-100;
+  }
+
+  .card {
+    @apply rounded-2xl border border-ink-100 bg-white shadow-card;
+  }
+
+  .input {
+    @apply h-11 w-full rounded-xl border border-ink-200 bg-white px-3.5 text-sm text-ink-800 placeholder:text-ink-300 transition-colors focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10;
+  }
+  .label {
+    @apply mb-1.5 block text-[13px] font-semibold text-ink-700;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-ink-200 bg-white px-3 py-1.5 text-xs font-medium text-ink-600 transition-colors hover:border-ink-300 hover:text-ink-900;
+  }
+  .chip-active {
+    @apply border-brand-500 bg-brand-50 text-brand-700;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide;
+  }
+  .skeleton {
+    @apply relative overflow-hidden rounded-xl bg-ink-100;
+  }
+  .skeleton::after {
+    content: "";
+    @apply absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/60 to-transparent;
+  }
+
+  .section-title {
+    @apply font-display text-xl font-extrabold text-ink-900 sm:text-2xl;
+  }
+
+  .link-underline {
+    @apply relative after:absolute after:-bottom-0.5 after:left-0 after:h-px after:w-0 after:bg-current after:transition-all hover:after:w-full;
+  }
+
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+  .prose-page {
+    @apply text-[15px] leading-7 text-ink-600;
+  }
+  .prose-page h2 { @apply mt-8 mb-3 text-lg font-bold text-ink-900; }
+  .prose-page p { @apply mb-4; }
+  .prose-page ul { @apply mb-4 list-disc space-y-1.5 pl-5; }
+}
+
+@layer utilities {
+  .text-balance { text-wrap: balance; }
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,.06) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+  .bg-radial-brand {
+    background: radial-gradient(1200px 500px at 15% -10%, rgba(255,90,0,.18), transparent 60%),
+      radial-gradient(900px 400px at 90% 110%, rgba(22,164,107,.14), transparent 60%);
+  }
+  .mask-fade-r {
+    mask-image: linear-gradient(to right, black 85%, transparent);
+  }
+}

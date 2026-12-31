@@ -1,0 +1,21 @@
+node_modules
+.next
+out
+build
+dist
+.env
+.env.local
+.env*.local
+*.log
+npm-debug.log*
+.DS_Store
+next-env.d.ts
+tsconfig.tsbuildinfo
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+.arena
+
+# Local reference photos used by scripts/process-images.mjs (not shipped)
+image-search/
