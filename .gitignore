@@ -17,5 +17,12 @@ data/*.db-wal
 data/*.db-shm
 .arena
 
+# Runtime artefacts
+backups/
+.env.production
+
 # Local reference photos used by scripts/process-images.mjs (not shipped)
 image-search/
+
+# Static page snapshots for review (generated)
+preview-snapshots/

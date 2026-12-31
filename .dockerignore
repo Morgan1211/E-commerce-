@@ -1,0 +1,17 @@
+node_modules
+.next
+.git
+.github
+data
+image-search
+.env
+.env.local
+.env*.local
+*.log
+npm-debug.log*
+README.md
+docs
+LICENSE
+Dockerfile
+.dockerignore
+docker-compose.yml

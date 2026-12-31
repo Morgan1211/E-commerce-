@@ -14,7 +14,9 @@
     "typecheck": "tsc --noEmit",
     "db:seed": "node --experimental-strip-types --import ./scripts/ts-loader.mjs scripts/seed.ts",
     "db:reset": "node scripts/reset-db.mjs",
-    "db:keys": "node scripts/set-integration-keys.mjs"
+    "db:keys": "node scripts/set-integration-keys.mjs",
+    "db:backup": "node scripts/backup-db.mjs",
+    "user:password": "node scripts/set-password.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.5",

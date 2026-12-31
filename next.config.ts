@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // `next start` is the default deployment path (VPS, Railway, Render…). The
+  // container build sets BUILD_STANDALONE=true to emit .next/standalone instead,
+  // because Next warns (rightly) that `next start` is not supported alongside it.
+  output: process.env.BUILD_STANDALONE === "true" ? "standalone" : undefined,
   serverExternalPackages: ["node:sqlite"],
   images: {
     remotePatterns: [{ protocol: "https", hostname: "**" }],
